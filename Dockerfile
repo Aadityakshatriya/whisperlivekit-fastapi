@@ -1,8 +1,6 @@
 FROM python:3.10
 
-ARG CACHEBUST=1 #to force rebuild
-
-WORKDIR /app
+WORKDIR /app2
 
 # Install system deps
 RUN apt-get update && apt-get install -y ffmpeg && rm -rf /var/lib/apt/lists/*
