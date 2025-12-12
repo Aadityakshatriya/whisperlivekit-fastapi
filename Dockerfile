@@ -1,5 +1,7 @@
 FROM python:3.10
 
+ENV FORCE_REBUILD=2
+
 WORKDIR /app
 
 # Install system deps
