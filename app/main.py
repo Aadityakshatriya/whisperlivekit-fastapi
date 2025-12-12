@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.staticfiles import StaticFiles
 from whisperlivekit import TranscriptionEngine, AudioProcessor
 
 transcription_engine = None
@@ -21,6 +22,8 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(lifespan=lifespan)
+# Serve index.html from app/static/
+app.mount("/", StaticFiles(directory="app/static", html=True), name="static")
 
 async def stream_results(ws: WebSocket, gen):
     async for out in gen:
