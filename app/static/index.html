@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Minimal WhisperLiveKit UI</title>
+</head>
+<body>
+
+<h2>WhisperLiveKit Minimal UI</h2>
+
+<button id="start">Start</button>
+<button id="stop">Stop</button>
+
+<pre id="out"></pre>
+
+<script>
+let ws;
+let recorder;
+
+document.getElementById("start").onclick = async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    ws = new WebSocket("wss://" + window.location.host + "/asr");
+
+    ws.onmessage = (event) => {
+        document.getElementById("out").textContent += event.data + "\n";
+    };
+
+    recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+
+    recorder.ondataavailable = async (e) => {
+        if (ws.readyState === WebSocket.OPEN) {
+            const buf = await e.data.arrayBuffer();
+            ws.send(buf);
+        }
+    };
+
+    recorder.start(100); // send 100ms chunks
+};
+
+document.getElementById("stop").onclick = () => {
+    if (recorder) recorder.stop();
+    if (ws) ws.close();
+};
+</script>
+
+</body>
+</html>
