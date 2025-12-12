@@ -3,3 +3,5 @@ fastapi
 uvicorn
 huggingface_hub
 safetensors
+faster-whisper
+ctranslate2
