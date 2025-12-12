@@ -63,6 +63,7 @@ async def lifespan(app: FastAPI):
             model="small",
             model_path=model_repo,
             backend="faster-whisper",
+            backend_policy = "localagreement"
             device="cpu",
             language="hi",
             target_language="hi"
