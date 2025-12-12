@@ -12,8 +12,8 @@ async def lifespan(app: FastAPI):
     import os
 
     # DEBUG: print actual container filesystem
-    print("STATIC EXISTS:", os.path.exists("/app/static"))
-    print("FILES IN /app:", os.listdir("/app"))
+    print("STATIC EXISTS:", os.path.exists("/app/app/static"))
+    print("FILES IN /app:", os.listdir("/app/app"))
 
     global transcription_engine
 
@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 # Serve index.html from app/static/
-app.mount("/", StaticFiles(directory="app/static", html=True), name="static")
+app.mount("/", StaticFiles(directory="app/app/static", html=True), name="static")
 
 async def stream_results(ws: WebSocket, gen):
     async for out in gen:
