@@ -10,6 +10,12 @@ transcription_engine = None
 async def lifespan(app: FastAPI):
     global transcription_engine
 
+    import os
+
+    # DEBUG: print actual container filesystem
+    print("STATIC EXISTS:", os.path.exists("/app/static"))
+    print("FILES IN /app:", os.listdir("/app"))
+
     # Load YOUR custom HF model
     transcription_engine = TranscriptionEngine(
         model="aadityakshatriya/whisper-small-merged",
