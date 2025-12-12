@@ -15,7 +15,7 @@ async def lifespan(app: FastAPI):
     transcription_engine = TranscriptionEngine(
         model = "small",
         model_path="aadityakshatriya/whisper-small-fine-tuned-ct2",
-        backend="faster_whisper",   # faster whisper backend 
+        backend="faster-whisper",   # faster whisper backend 
         device="cpu",        # HF Spaces CPU
         language="hi",
         target_language = "hi"
