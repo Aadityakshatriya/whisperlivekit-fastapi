@@ -10,7 +10,7 @@ COPY requirements.txt /app/
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy app code
-COPY app /app
+COPY app /app/app
 
 # Expose port
 EXPOSE 8000
