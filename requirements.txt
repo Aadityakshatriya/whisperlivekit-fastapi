@@ -2,3 +2,4 @@ whisperlivekit
 fastapi
 uvicorn
 huggingface_hub
+safetensors
