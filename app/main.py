@@ -11,10 +11,21 @@ async def lifespan(app: FastAPI):
 
     import os
 
-    # DEBUG: print actual container filesystem
-    print("STATIC EXISTS:", os.path.exists("/app/app/static"))
-    print("FILES IN /app/app:", os.listdir("/app/app"))
-    print("removed cache")
+    # Definitive filesystem checks (will print to runtime logs)
+    print(">>> CONTAINER /app LISTING:", os.listdir("/app"))
+    print(">>> CONTAINER /app/app LISTING:", os.listdir("/app/app") if os.path.exists("/app/app") else "NO /app/app")
+    print(">>> INDEX.HTML PATHS exist:",
+          "/app/static/index.html=" + str(os.path.exists("/app/static/index.html")),
+          "/app/app/static/index.html=" + str(os.path.exists("/app/app/static/index.html")))
+    # If index.html exists, print the first 200 chars so we know the exact file content
+    if os.path.exists("/app/app/static/index.html"):
+        try:
+            with open("/app/app/static/index.html","r",encoding="utf-8") as fh:
+                s = fh.read(200).replace("\n","\\n")
+                print(">>> INDEX.HTML preview (first 200 chars):", s)
+        except Exception as e:
+            print(">>> INDEX.HMTL read error:", repr(e))
+
 
     global transcription_engine
 
