@@ -14,6 +14,7 @@ async def lifespan(app: FastAPI):
     # DEBUG: print actual container filesystem
     print("STATIC EXISTS:", os.path.exists("/app/app/static"))
     print("FILES IN /app/app:", os.listdir("/app/app"))
+    print("removed cache")
 
     global transcription_engine
 
