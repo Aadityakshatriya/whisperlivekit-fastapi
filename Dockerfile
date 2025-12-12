@@ -1,6 +1,6 @@
 FROM python:3.10
 
-ENV FORCE_REBUILD=6
+ENV FORCE_REBUILD=7
 
 WORKDIR /app
 
@@ -15,9 +15,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app /app/app
 
 # Expose port
-EXPOSE 8000
+EXPOSE 7860
 
 # Run the FastAPI server
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]
 
 #rebuild because index.html is not being added to the dockerimage
