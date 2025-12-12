@@ -2,7 +2,26 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>Minimal WhisperLiveKit UI</title>
+    <title>WhisperLiveKit UI</title>
+    <style>
+        #log {
+            white-space: pre-wrap;
+            font-family: monospace;
+            border: 1px solid #ccc;
+            padding: 10px;
+            height: 200px;
+            overflow-y: auto;
+        }
+        #transcript {
+            white-space: pre-wrap;
+            font-family: sans-serif;
+            border: 1px solid #ddd;
+            padding: 10px;
+            min-height: 150px;
+            margin-top: 10px;
+            background: #fafafa;
+        }
+    </style>
 </head>
 <body>
 
@@ -11,23 +30,62 @@
 <button id="start">Start</button>
 <button id="stop">Stop</button>
 
-<pre id="out"></pre>
+<h3>System Log</h3>
+<div id="log"></div>
+
+<h3>Transcript</h3>
+<div id="transcript"></div>
 
 <script>
 let ws;
 let recorder;
 
+function log(msg) {
+    const box = document.getElementById("log");
+    box.textContent += msg + "\n";
+    box.scrollTop = box.scrollHeight;
+}
+
+function printText(msg) {
+    const box = document.getElementById("transcript");
+    box.textContent += msg + " ";
+}
+
 document.getElementById("start").onclick = async () => {
+    log("Requesting microphone...");
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
+    log("Connecting WebSocket...");
     ws = new WebSocket("wss://" + window.location.host + "/asr");
 
+    ws.onopen = () => {
+        log("WebSocket connected.");
+        log("Recording started.");
+    };
+
+    ws.onclose = () => log("WebSocket closed.");
+    ws.onerror = (e) => log("WebSocket error: " + e);
+
     ws.onmessage = (event) => {
-        document.getElementById("out").textContent += event.data + "\n";
+        let data;
+
+        try {
+            data = JSON.parse(event.data);
+        } catch {
+            log("Received non-JSON message: " + event.data);
+            return;
+        }
+
+        if (data.type === "segment" || data.text) {
+            printText(data.text);
+        }
+
+        if (data.type === "ready_to_stop") {
+            log("ASR ready to stop.");
+        }
     };
 
     recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
-
     recorder.ondataavailable = async (e) => {
         if (ws.readyState === WebSocket.OPEN) {
             const buf = await e.data.arrayBuffer();
@@ -35,12 +93,17 @@ document.getElementById("start").onclick = async () => {
         }
     };
 
-    recorder.start(100); // send 100ms chunks
+    recorder.start(100); // 100ms chunks
 };
 
 document.getElementById("stop").onclick = () => {
-    if (recorder) recorder.stop();
-    if (ws) ws.close();
+    if (recorder) {
+        recorder.stop();
+        log("Recording stopped.");
+    }
+    if (ws) {
+        ws.close();
+    }
 };
 </script>
 
