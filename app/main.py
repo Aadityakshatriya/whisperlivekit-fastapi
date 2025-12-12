@@ -13,6 +13,7 @@ async def lifespan(app: FastAPI):
 
     # Loading custom HF model
     transcription_engine = TranscriptionEngine(
+        model = "small"
         model_path="aadityakshatriya/whisper-small-fine-tuned-ct2",
         backend="faster_whisper",   # faster whisper backend 
         device="cpu",        # HF Spaces CPU
