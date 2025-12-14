@@ -37,7 +37,7 @@
 <script>
 let ws;
 let recorder;
-let fullTranscript = ""; // Variable to hold the complete transcript
+let fullTranscript = ""; 
 
 function log(msg) {
     const box = document.getElementById("log");
@@ -48,19 +48,22 @@ function log(msg) {
 function updateTranscript(newText, isFinal) {
     const box = document.getElementById("transcript");
     
-    // If it's a final segment, append it to the full transcript and reset the current line
+    // Simple logic to show partial text and finalize segments
     if (isFinal) {
         fullTranscript += newText + " ";
-        // Display the full transcript plus any current partial text
-        box.innerHTML = fullTranscript.trim() + " "; 
+        box.textContent = fullTranscript.trim() + " "; 
     } else {
-        // If it's a partial update, show the full transcript + the partial text
-        // Note: Using innerHTML for bolding, or just updating textContent for simplicity
         box.textContent = fullTranscript.trim() + " " + newText;
     }
 }
 
 document.getElementById("start").onclick = async () => {
+    // Check if a connection is already open
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        log("WebSocket already open.");
+        return;
+    }
+
     // Reset on start
     fullTranscript = "";
     document.getElementById("transcript").textContent = "";
@@ -69,10 +72,11 @@ document.getElementById("start").onclick = async () => {
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         
-        // --- CRITICAL FIX: Determine the correct WebSocket protocol (ws:// or wss://) ---
+        // --- CRITICAL FIX: Dynamically determine the correct WebSocket protocol (ws:// or wss://) ---
         const ws_protocol = (window.location.protocol === "https:") ? "wss://" : "ws://";
-        log(`Connecting WebSocket via ${ws_protocol}...`);
+        log(`Connecting WebSocket to: ${ws_protocol}${window.location.host}/asr`);
 
+        // Use the dynamically determined protocol
         ws = new WebSocket(ws_protocol + window.location.host + "/asr");
         
         ws.onopen = () => {
@@ -98,18 +102,18 @@ document.getElementById("start").onclick = async () => {
             try {
                 data = JSON.parse(event.data);
             } catch (error) {
-                log("Received non-JSON message: " + event.data + " | Error: " + error.message);
+                log("ERROR: Received non-JSON message or failed parse. Message: " + event.data + " | Error: " + error.message);
                 return;
             }
             
-            if (data.type === "segment" || data.text) {
-                // Determine if the segment is final (often based on whether 'end' is present or 'is_final' is true)
-                // WhisperLiveKit results often contain a 'final' key.
-                const isFinal = data.final || false;
-                
-                if (data.text) {
-                    updateTranscript(data.text, isFinal);
-                }
+            // --- LOGGING FOR DEBUGGING: SEE WHAT IS ACTUALLY RECEIVED ---
+            // You can uncomment this line to see the raw JSON object structure
+            // log(`RECEIVED JSON: ${JSON.stringify(data)}`);
+            
+            // Assuming the server returns keys like 'text' and 'final'/'is_final'
+            if (data.text) {
+                const isFinal = data.final || data.is_final || false;
+                updateTranscript(data.text, isFinal);
             }
             
             if (data.type === "ready_to_stop") {
@@ -131,8 +135,6 @@ document.getElementById("stop").onclick = () => {
         ws.close();
         ws = null;
     }
-    // Finalize the transcript with a newline for clarity
-    fullTranscript += "\n";
 };
 </script>
 </body>
