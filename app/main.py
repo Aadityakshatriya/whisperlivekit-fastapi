@@ -45,12 +45,7 @@ async def lifespan(app: FastAPI):
     debug_list_model_dir(model_repo)
     try:
         # Configuration for custom CTranslate2 model loading via faster-whisper backend
-        transcription_engine = TranscriptionEngine(
-            model=model_repo,
-            backend="faster-whisper",
-            device="cpu",
-            lan="hi", 
-        )
+        transcription_engine = TranscriptionEngine(model=model_repo, backend="faster-whisper", lan="hi")
         print("SUCCESS: TranscriptionEngine initialized.")
     except Exception as e:
         print("\n***** ERROR DURING TranscriptionEngine INIT *****")
