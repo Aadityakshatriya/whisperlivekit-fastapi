@@ -72,14 +72,24 @@ async def root():
 async def stream_results(ws: WebSocket, gen):
     """Handles sending transcription results to the frontend."""
     async for out in gen:
-        # using the library's provided method for FastAPI to serialize it to JSON.
-        if hasattr(out, 'to_dict') and callable(out.to_dict):
-            await ws.send_json(out.to_dict())
-        else:
-            # Fallback for dicts like {"type": "ready_to_stop"}
-            await ws.send_json(out) 
-            
-    await ws.send_json({"type": "ready_to_stop"})
+        try:
+            # Send the transcribed segment
+            if hasattr(out, 'to_dict') and callable(out.to_dict):
+                await ws.send_json(out.to_dict())
+            else:
+                await ws.send_json(out) 
+                
+        except RuntimeError:
+            # This catches the "Unexpected ASGI message" error when the client closes the connection
+            # while the server is still trying to send results. We simply stop the task.
+            print("INFO: Stream results task stopped due to client disconnect.")
+            return # Exit the function, ending the task
+
+    # Attempt to send the final "ready_to_stop" message, but wrap it as well
+    try:
+        await ws.send_json({"type": "ready_to_stop"})
+    except RuntimeError:
+        pass # The client already closed the connection, so this message is irrelevant.
 
 @app.websocket("/asr")
 async def asr_socket(ws: WebSocket):
