@@ -5,3 +5,4 @@ huggingface_hub
 safetensors
 faster-whisper==1.2.1
 ctranslate2
+nllw
