@@ -3,5 +3,5 @@ fastapi
 uvicorn
 huggingface_hub
 safetensors
-faster-whisper
+faster-whisper==1.2.1
 ctranslate2
