@@ -61,11 +61,11 @@ async def lifespan(app: FastAPI):
     try:
         transcription_engine = TranscriptionEngine(
             model="small",
-            model-path=model_repo,
+            model_path=model_repo,
             backend="faster-whisper",
             device="cpu",
             language="hi",
-            target-language="hi"
+            target_language="hi"
         )
         print("SUCCESS: TranscriptionEngine initialized.")
     except Exception as e:
