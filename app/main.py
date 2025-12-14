@@ -50,7 +50,7 @@ def debug_list_model_dir(model_path: str):
 async def lifespan(app: FastAPI):
     global transcription_engine
 
-    model_repo = "systran/faster-whisper-small"
+    model_repo = "aadityakshatriya/whisper-small-fine-tuned"
 
     print("\n========== APP STARTUP DEBUG ==========")
     print(f"Attempting to load model from HF repo: {model_repo}")
@@ -60,8 +60,8 @@ async def lifespan(app: FastAPI):
 
     try:
         transcription_engine = TranscriptionEngine(
-            model="small",
-            model_path=model_repo,
+            model=model,
+            #model_path=model_repo,
             backend="faster-whisper",
             device="cpu",
             language="hi",
