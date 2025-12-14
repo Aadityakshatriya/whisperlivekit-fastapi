@@ -1,86 +1,69 @@
 import asyncio
-import os
-from pathlib import Path
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-from whisperlivekit import TranscriptionEngine, AudioProcessor
+from fastapi.responses import HTMLResponse
+from whisperlivekit import AudioProcessor, TranscriptionEngine, FrontData # Import FrontData explicitly
 
+# Initialize global variables
 transcription_engine = None
+html_content = "" # We'll load the HTML later
 
-def debug_list_model_dir(model_path: str):
-    """Print every file under the HuggingFace cache dir of the model."""
-    print("\n===== DEBUG: Listing local HF snapshot for model =====")
-    # HuggingFace cache root
-    hf_root = Path.home() / ".cache" / "huggingface" / "hub"
-    print(f"HF cache root: {hf_root}")
-    # Try to find all snapshots for this repo
-    snapshots_dir = hf_root / f"models--{model_path.replace('/', '--')}" / "snapshots"
-    print(f"Looking inside snapshots dir: {snapshots_dir}")
-    if not snapshots_dir.exists():
-        print("SNAPSHOTS DIR DOES NOT EXIST. HF did not cache anything.")
-        return
-    for snapshot in snapshots_dir.iterdir():
-        print(f"\n--- Snapshot folder: {snapshot} ---")
-        for root, dirs, files in os.walk(snapshot):
-            for f in files:
-                print("FILE:", Path(root) / f)
-        # Explicit check for model weight files
-        pt_files = list(snapshot.glob("**/*.pt"))
-        bin_files = list(snapshot.glob("**/*.bin"))
-        safe_files = list(snapshot.glob("**/*.safetensors"))
-        print("\nWeight file detection:")
-        print("*.pt files:", pt_files)
-        print("*.bin files:", bin_files)
-        print("*.safetensors files:", safe_files)
-    print("===== END DEBUG =====\n")
-
+# --- Lifespan Function to Initialize Model ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global transcription_engine
-    model_repo = "aadityakshatriya/whisper-small-fine-tuned"
+    
+    # CRITICAL: Load the custom model and set the language for transcription.
+    # The 'language' setting here tells the model what to expect.
+    # We REMOVE 'target_language' to avoid forcing a translation task.
     print("\n========== APP STARTUP DEBUG ==========")
-    print(f"Attempting to load model from HF repo: {model_repo}")
-    debug_list_model_dir(model_repo)
+    print("Attempting to load model from HF repo: aadityakshatriya/whisper-small-fine-tuned")
+    
     try:
-        # Configuration for custom CTranslate2 model loading via faster-whisper backend
-        transcription_engine = TranscriptionEngine(model=model_repo, backend="faster-whisper", lan="hi")
+        transcription_engine = TranscriptionEngine(
+            model="aadityakshatriya/whisper-small-fine-tuned",
+            backend="faster-whisper",
+            device="cpu", # Use 'cuda' if running on a GPU machine
+            language="hi", # Specify Hindi source language
+            # target_language="hi" # DO NOT SET THIS FOR PURE TRANSCRIPTION
+        )
         print("SUCCESS: TranscriptionEngine initialized.")
+        print("Model loaded. Ready.")
     except Exception as e:
-        print("\n***** ERROR DURING TranscriptionEngine INIT *****")
-        print("Exception:", e)
-        print("Reprinting HF model directory for comparison:")
-        debug_list_model_dir(model_repo)
-        raise
-    print("Model loaded. Ready.")
+        print(f"ERROR: Failed to initialize TranscriptionEngine: {e}")
+        # You might want to raise the exception or handle it gracefully
+        
     print("=======================================\n")
     yield
 
 app = FastAPI(lifespan=lifespan)
-app.mount("/static", StaticFiles(directory="/app/app/static"), name="static")
 
-@app.get("/")
-async def root():
-    return FileResponse("/app/app/static/index.html")
+# Load the HTML content once at startup
+try:
+    with open("index.html", "r") as f:
+        html_content = f.read()
+except FileNotFoundError:
+    html_content = "<h1>Error: index.html not found!</h1>"
 
+
+# --- Helper Function for Sending Results ---
 async def stream_results(ws: WebSocket, gen):
     """Handles sending transcription results to the frontend."""
     async for out in gen:
         
-        # ----------------------------------------------------
-        # --- NEW DEBUGGING CODE: Print the actual dictionary ---
-        # ----------------------------------------------------
+        # CRITICAL FIX & DEBUGGING: Ensure we are sending a JSON-serializable dictionary
         if hasattr(out, 'to_dict') and callable(out.to_dict):
             out_dict = out.to_dict()
+            # The DEBUG prints that helped us identify the keys!
             print(f"DEBUG: OUTGOING KEYS: {list(out_dict.keys())}")
-            print(f"DEBUG: OUTGOING TEXT: {out_dict.get('text', out_dict.get('partial', 'NOT_FOUND'))}")
+            
+            # Note: We don't try to extract the text here; we let the JS do it.
         else:
-            out_dict = out
-        # ----------------------------------------------------
-        
+            # Fallback if the object isn't a FrontData instance, though it should be.
+            out_dict = {"error": "Invalid output object received from engine."}
+            
         try:
-            # Use the dictionary we created above
             await ws.send_json(out_dict)
                 
         except RuntimeError:
@@ -92,22 +75,50 @@ async def stream_results(ws: WebSocket, gen):
     except RuntimeError:
         pass
 
+
+# --- WebSocket Endpoint ---
 @app.websocket("/asr")
-async def asr_socket(ws: WebSocket):
-    await ws.accept()
-    # 
-    # The AudioProcessor creates two tasks: a data receiving task and a result generating task.
-    audio_proc = AudioProcessor(transcription_engine=transcription_engine)
-    result_gen = await audio_proc.create_tasks()
+async def websocket_endpoint(websocket: WebSocket):
+    global transcription_engine
     
-    # Start the background task to stream results to the UI
-    asyncio.create_task(stream_results(ws, result_gen))
-    
+    if transcription_engine is None:
+        print("ERROR: TranscriptionEngine not initialized.")
+        await websocket.close(code=1011)
+        return
+
     try:
-        # Loop to receive audio data from the client
+        await websocket.accept()
+        print("INFO:     connection open")
+        
+        # Create a new AudioProcessor for each connection, passing the shared engine
+        audio_processor = AudioProcessor(transcription_engine=transcription_engine) 
+        
+        # Set up the result stream task
+        results_generator = await audio_processor.create_tasks()
+        results_task = asyncio.create_task(stream_results(websocket, results_generator))
+        
+        # Main loop for receiving audio bytes
         while True:
-            data = await ws.receive_bytes()
-            await audio_proc.process_audio(data)
+            # CRITICAL FIX: Gracefully handle the disconnect on the receive side
+            try:
+                message = await websocket.receive_bytes()
+                await audio_processor.process_audio(message) 
+            except WebSocketDisconnect:
+                break # Exit the loop if the client disconnects
+
     except WebSocketDisconnect:
-        # Connection closed by the client
-        pass
+        print("INFO:     connection closed")
+    except Exception as e:
+        print(f"ERROR: An error occurred in the WebSocket endpoint: {e}")
+    finally:
+        # Clean up tasks and resources
+        results_task.cancel()
+        await audio_processor.close()
+        print("INFO: Stream results task cancelled.")
+
+
+# --- HTML Frontend ---
+@app.get("/")
+async def get():
+    """Serves the HTML frontend page."""
+    return HTMLResponse(content=html_content, status_code=200)
