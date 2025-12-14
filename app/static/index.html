@@ -50,9 +50,11 @@ function updateTranscript(newText, isFinal) {
     
     // Simple logic to show partial text and finalize segments
     if (isFinal) {
+        // Append the final segment to the full transcript
         fullTranscript += newText + " ";
         box.textContent = fullTranscript.trim() + " "; 
     } else {
+        // Display the partial text alongside the existing finalized text
         box.textContent = fullTranscript.trim() + " " + newText;
     }
 }
@@ -106,15 +108,28 @@ document.getElementById("start").onclick = async () => {
                 return;
             }
             
-            // --- LOGGING FOR DEBUGGING: SEE WHAT IS ACTUALLY RECEIVED ---
-            // You can uncomment this line to see the raw JSON object structure
-            // log(`RECEIVED JSON: ${JSON.stringify(data)}`);
+            // --- LOGGING FOR DEBUGGING (Optional, but helpful) ---
+            log(`RECEIVED KEYS: ${Object.keys(data)}`); 
             
-            // Assuming the server returns keys like 'text' and 'final'/'is_final'
-            if (data.text) {
-                const isFinal = data.final || data.is_final || false;
-                updateTranscript(data.text, isFinal);
+            // --- FINAL FIX: CHECK THE 'lines' ARRAY and 'buffer_transcription' ---
+            
+            // 1. Check for 'lines' (Final Segments with speaker info)
+            if (data.lines && Array.isArray(data.lines) && data.lines.length > 0) {
+                // The last element in the 'lines' array is usually the most recent segment
+                const lastSegment = data.lines[data.lines.length - 1]; 
+                
+                if (lastSegment.text) {
+                    // Treat segments in 'lines' as finalized blocks
+                    updateTranscript(lastSegment.text, true); 
+                }
             }
+            
+            // 2. Check for 'buffer_transcription' (Partial Real-time Text)
+            else if (data.buffer_transcription) {
+                // This is the real-time, non-final output stream
+                updateTranscript(data.buffer_transcription, false);
+            }
+            // --------------------------------------------------------
             
             if (data.type === "ready_to_stop") {
                 log("ASR ready to stop and awaiting new audio.");
