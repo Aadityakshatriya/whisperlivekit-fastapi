@@ -67,24 +67,30 @@ async def root():
 async def stream_results(ws: WebSocket, gen):
     """Handles sending transcription results to the frontend."""
     async for out in gen:
+        
+        # ----------------------------------------------------
+        # --- NEW DEBUGGING CODE: Print the actual dictionary ---
+        # ----------------------------------------------------
+        if hasattr(out, 'to_dict') and callable(out.to_dict):
+            out_dict = out.to_dict()
+            print(f"DEBUG: OUTGOING KEYS: {list(out_dict.keys())}")
+            print(f"DEBUG: OUTGOING TEXT: {out_dict.get('text', out_dict.get('partial', 'NOT_FOUND'))}")
+        else:
+            out_dict = out
+        # ----------------------------------------------------
+        
         try:
-            # Send the transcribed segment
-            if hasattr(out, 'to_dict') and callable(out.to_dict):
-                await ws.send_json(out.to_dict())
-            else:
-                await ws.send_json(out) 
+            # Use the dictionary we created above
+            await ws.send_json(out_dict)
                 
         except RuntimeError:
-            # This catches the "Unexpected ASGI message" error when the client closes the connection
-            # while the server is still trying to send results. We simply stop the task.
             print("INFO: Stream results task stopped due to client disconnect.")
-            return # Exit the function, ending the task
+            return
 
-    # Attempt to send the final "ready_to_stop" message, but wrap it as well
     try:
         await ws.send_json({"type": "ready_to_stop"})
     except RuntimeError:
-        pass # The client already closed the connection, so this message is irrelevant.
+        pass
 
 @app.websocket("/asr")
 async def asr_socket(ws: WebSocket):
