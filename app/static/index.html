@@ -24,9 +24,7 @@
     </style>
 </head>
 <body>
-
 <h2>WhisperLiveKit Minimal UI</h2>
-
 <button id="start">Start</button>
 <button id="stop">Stop</button>
 
@@ -39,6 +37,7 @@
 <script>
 let ws;
 let recorder;
+let fullTranscript = ""; // Variable to hold the complete transcript
 
 function log(msg) {
     const box = document.getElementById("log");
@@ -46,66 +45,95 @@ function log(msg) {
     box.scrollTop = box.scrollHeight;
 }
 
-function printText(msg) {
+function updateTranscript(newText, isFinal) {
     const box = document.getElementById("transcript");
-    box.textContent += msg + " ";
+    
+    // If it's a final segment, append it to the full transcript and reset the current line
+    if (isFinal) {
+        fullTranscript += newText + " ";
+        // Display the full transcript plus any current partial text
+        box.innerHTML = fullTranscript.trim() + " "; 
+    } else {
+        // If it's a partial update, show the full transcript + the partial text
+        // Note: Using innerHTML for bolding, or just updating textContent for simplicity
+        box.textContent = fullTranscript.trim() + " " + newText;
+    }
 }
 
 document.getElementById("start").onclick = async () => {
+    // Reset on start
+    fullTranscript = "";
+    document.getElementById("transcript").textContent = "";
     log("Requesting microphone...");
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        
+        // --- CRITICAL FIX: Determine the correct WebSocket protocol (ws:// or wss://) ---
+        const ws_protocol = (window.location.protocol === "https:") ? "wss://" : "ws://";
+        log(`Connecting WebSocket via ${ws_protocol}...`);
 
-    log("Connecting WebSocket...");
-    ws = new WebSocket("wss://" + window.location.host + "/asr");
+        ws = new WebSocket(ws_protocol + window.location.host + "/asr");
+        
+        ws.onopen = () => {
+            log("WebSocket connected. Recording started.");
+            
+            recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+            
+            recorder.ondataavailable = async (e) => {
+                if (ws.readyState === WebSocket.OPEN && e.data.size > 0) {
+                    const buf = await e.data.arrayBuffer();
+                    ws.send(buf);
+                }
+            };
+            // Send small chunks every 100ms
+            recorder.start(100); 
+        };
+        
+        ws.onclose = () => log("WebSocket closed.");
+        ws.onerror = (e) => log("WebSocket error: " + e.message);
 
-    ws.onopen = () => {
-        log("WebSocket connected.");
-        log("Recording started.");
-    };
+        ws.onmessage = (event) => {
+            let data;
+            try {
+                data = JSON.parse(event.data);
+            } catch (error) {
+                log("Received non-JSON message: " + event.data + " | Error: " + error.message);
+                return;
+            }
+            
+            if (data.type === "segment" || data.text) {
+                // Determine if the segment is final (often based on whether 'end' is present or 'is_final' is true)
+                // WhisperLiveKit results often contain a 'final' key.
+                const isFinal = data.final || false;
+                
+                if (data.text) {
+                    updateTranscript(data.text, isFinal);
+                }
+            }
+            
+            if (data.type === "ready_to_stop") {
+                log("ASR ready to stop and awaiting new audio.");
+            }
+        };
 
-    ws.onclose = () => log("WebSocket closed.");
-    ws.onerror = (e) => log("WebSocket error: " + e);
-
-    ws.onmessage = (event) => {
-        let data;
-
-        try {
-            data = JSON.parse(event.data);
-        } catch {
-            log("Received non-JSON message: " + event.data);
-            return;
-        }
-
-        if (data.type === "segment" || data.text) {
-            printText(data.text);
-        }
-
-        if (data.type === "ready_to_stop") {
-            log("ASR ready to stop.");
-        }
-    };
-
-    recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
-    recorder.ondataavailable = async (e) => {
-        if (ws.readyState === WebSocket.OPEN) {
-            const buf = await e.data.arrayBuffer();
-            ws.send(buf);
-        }
-    };
-
-    recorder.start(100); // 100ms chunks
+    } catch (error) {
+        log("Error requesting microphone access: " + error.message);
+    }
 };
 
 document.getElementById("stop").onclick = () => {
-    if (recorder) {
+    if (recorder && recorder.state !== "inactive") {
         recorder.stop();
         log("Recording stopped.");
     }
     if (ws) {
         ws.close();
+        ws = null;
     }
+    // Finalize the transcript with a newline for clarity
+    fullTranscript += "\n";
 };
 </script>
-
 </body>
 </html>
