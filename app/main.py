@@ -60,7 +60,7 @@ async def lifespan(app: FastAPI):
 
     try:
         transcription_engine = TranscriptionEngine(
-            model=model,
+            model=model_repo,
             #model_path=model_repo,
             backend="faster-whisper",
             device="cpu",
