@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
-from whisperlivekit import AudioProcessor, TranscriptionEngine, FrontData 
+from whisperlivekit import AudioProcessor, TranscriptionEngine # Only import what's needed
 
 # Initialize global variables
 transcription_engine = None
@@ -36,6 +36,7 @@ app = FastAPI(lifespan=lifespan)
 
 # Load the HTML content once at startup
 try:
+    # Assuming index.html is in the same directory
     with open("index.html", "r") as f:
         html_content = f.read()
 except FileNotFoundError:
@@ -47,9 +48,10 @@ async def stream_results(ws: WebSocket, gen):
     """Handles sending transcription results to the frontend."""
     async for out in gen:
         
+        # CRITICAL FIX: Ensure we are sending a JSON-serializable dictionary
         if hasattr(out, 'to_dict') and callable(out.to_dict):
             out_dict = out.to_dict()
-            # The DEBUG prints that helped us identify the keys!
+            # We keep the debug print as it's useful for monitoring!
             print(f"DEBUG: OUTGOING KEYS: {list(out_dict.keys())}")
         else:
             out_dict = {"error": "Invalid output object received from engine."}
