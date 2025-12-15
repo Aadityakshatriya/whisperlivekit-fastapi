@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from fastapi.encoders import jsonable_encoder
 # Assuming whisperlivekit and its components (TranscriptionEngine, AudioProcessor)
 # are installed and available in the environment.
 from whisperlivekit import TranscriptionEngine, AudioProcessor
@@ -110,26 +111,18 @@ async def root():
 async def stream_results(ws: WebSocket, gen):
     """Handles sending transcription results to the frontend."""
     async for out in gen:
-        # Check if the output object has a method to convert to a serializable dictionary
         if hasattr(out, 'to_dict') and callable(out.to_dict):
             out_dict = out.to_dict()
-            # --- DEBUGGING CODE ---
-            partial_text = out_dict.get('buffer_transcription', '---')
-            #print(f"DEBUG: STATUS: {out_dict.get('status')}, PARTIAL TEXT: {partial_text}")
-            # ----------------------
         else:
-            # If not a custom object, assume it's already a dictionary or serializable
             out_dict = out
-                
-        try:
-            # Send the resulting dictionary (JSON) to the client
-            await ws.send_json(out_dict)
-        
-        except RuntimeError:
-            # Client disconnected while we were trying to send data
-            break # Exit the loop immediately
 
-    # If the generator completes naturally (should only happen on cleanup/error)
+        try:
+            payload = jsonable_encoder(out_dict)
+            await ws.send_json(payload)
+        except Exception as e:
+            print(f"ERROR: Failed to send JSON to client: {e} | payload={out_dict}", file=sys.stderr)
+            break
+
     try:
         await ws.send_json({"type": "ready_to_stop"})
     except RuntimeError:
