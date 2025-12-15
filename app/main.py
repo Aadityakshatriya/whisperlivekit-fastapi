@@ -80,14 +80,13 @@ async def root():
 async def stream_results(ws: WebSocket, gen):
     """Handles sending transcription results to the frontend."""
     async for out in gen:
-        # ----------------------------------------------------
-        # --- NEW DEBUGGING CODE: Print the actual dictionary ---
-        # ----------------------------------------------------
-        if hasattr(out, 'to_dict') and callable(out.to_dict):
-            out_dict = out.to_dict()
-            print(f"DEBUG: OUTGOING KEYS: {list(out_dict.keys())}")
-            print(f"DEBUG: OUTGOING TEXT: {out_dict.get('text', out_dict.get('partial', 'NOT_FOUND'))}")
-            print(f"DEBUG: RAW OUTGOING DICT: {out_dict}")
+        # --- UPDATED DEBUGGING CODE ---
+            partial_text = out_dict.get('buffer_transcription', '---')
+            
+            print(f"DEBUG: STATUS: {out_dict.get('status')}")
+            print(f"DEBUG: PARTIAL TEXT: {partial_text}") # <-- Uses the correct key
+            # print(f"DEBUG: RAW OUTGOING DICT: {out_dict}") # <-- Keep this or remove it, as needed
+            # ------------------------------
         else:
             out_dict = out
         # ----------------------------------------------------
