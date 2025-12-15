@@ -115,7 +115,7 @@ async def stream_results(ws: WebSocket, gen):
             out_dict = out.to_dict()
             # --- DEBUGGING CODE ---
             partial_text = out_dict.get('buffer_transcription', '---')
-            print(f"DEBUG: STATUS: {out_dict.get('status')}, PARTIAL TEXT: {partial_text}")
+            #print(f"DEBUG: STATUS: {out_dict.get('status')}, PARTIAL TEXT: {partial_text}")
             # ----------------------
         else:
             # If not a custom object, assume it's already a dictionary or serializable
