@@ -118,6 +118,9 @@ async def stream_results(ws: WebSocket, gen):
 
         try:
             payload = jsonable_encoder(out_dict)
+            # Normalize to UI schema expected by static/index.html
+            if "text" in payload and "lines" not in payload and "buffer_transcription" not in payload:
+                payload = {"lines": [{"text": payload["text"], "final": payload.get("final") or payload.get("is_final")}]}
             await ws.send_json(payload)
         except Exception as e:
             print(f"ERROR: Failed to send JSON to client: {e} | payload={out_dict}", file=sys.stderr)
