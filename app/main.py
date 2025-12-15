@@ -111,16 +111,37 @@ async def root():
 async def stream_results(ws: WebSocket, gen):
     """Handles sending transcription results to the frontend."""
     async for out in gen:
-        if hasattr(out, 'to_dict') and callable(out.to_dict):
-            out_dict = out.to_dict()
-        else:
-            out_dict = out
-
+        out_dict = out.to_dict() if hasattr(out, "to_dict") and callable(out.to_dict) else out
         try:
+            print(f"DEBUG: raw out type={type(out_dict)} value={out_dict}", file=sys.stderr)
+
             payload = jsonable_encoder(out_dict)
-            # Normalize to UI schema expected by static/index.html
-            if "text" in payload and "lines" not in payload and "buffer_transcription" not in payload:
-                payload = {"lines": [{"text": payload["text"], "final": payload.get("final") or payload.get("is_final")}]}
+
+            # Normalize to the schema expected by static/index.html
+            if "lines" not in payload and "buffer_transcription" not in payload:
+                if "segments" in payload and isinstance(payload["segments"], list):
+                    payload = {
+                        "lines": [
+                            {
+                                "text": seg.get("text", ""),
+                                "final": seg.get("final") or seg.get("is_final"),
+                            }
+                            for seg in payload["segments"]
+                        ]
+                    }
+                elif "text" in payload:
+                    payload = {
+                        "lines": [
+                            {
+                                "text": payload["text"],
+                                "final": payload.get("final") or payload.get("is_final"),
+                            }
+                        ]
+                    }
+                print(f"DEBUG: normalized payload={payload}", file=sys.stderr)
+            else:
+                print(f"DEBUG: passthrough payload keys={list(payload.keys())}", file=sys.stderr)
+
             await ws.send_json(payload)
         except Exception as e:
             print(f"ERROR: Failed to send JSON to client: {e} | payload={out_dict}", file=sys.stderr)
