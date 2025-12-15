@@ -1,110 +1,185 @@
 import asyncio
+import os
+import sys
 from contextlib import asynccontextmanager
-
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
-from whisperlivekit import AudioProcessor, TranscriptionEngine 
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+# Assuming whisperlivekit and its components (TranscriptionEngine, AudioProcessor)
+# are installed and available in the environment.
+from whisperlivekit import TranscriptionEngine, AudioProcessor
 
-# Initialize global variables
+# --- GLOBAL STATE ---
 transcription_engine = None
-html_content = "" 
+# --- END GLOBAL STATE ---
 
-# --- Lifespan Function to Initialize Model ---
+def debug_list_model_dir(model_path: str):
+    """Print every file under the HuggingFace cache dir of the model."""
+    print("\n===== DEBUG: Listing local HF snapshot for model =====")
+    
+    # Check if we are in a known environment where cache path might differ (e.g., Docker/HuggingFace Space)
+    # The default path is usually $HOME/.cache/huggingface/hub
+    hf_cache_home = os.environ.get("HF_HOME", os.path.join(os.path.expanduser("~"), ".cache", "huggingface"))
+    hf_root = os.path.join(hf_cache_home, "hub")
+    
+    print(f"HF cache root: {hf_root}")
+    
+    # Try to find all snapshots for this repo
+    # Note: Replace slashes with double dashes for the directory name
+    repo_name_for_path = model_path.replace('/', '--')
+    models_dir = os.path.join(hf_root, f"models--{repo_name_for_path}")
+    snapshots_dir = os.path.join(models_dir, "snapshots")
+    
+    print(f"Looking inside snapshots dir: {snapshots_dir}")
+    
+    if not os.path.exists(snapshots_dir):
+        print("SNAPSHOTS DIR DOES NOT EXIST. HF did not cache anything locally yet.")
+        return
+        
+    for snapshot in os.listdir(snapshots_dir):
+        snapshot_path = os.path.join(snapshots_dir, snapshot)
+        if not os.path.isdir(snapshot_path):
+            continue
+                    
+        print(f"\n--- Snapshot folder: {snapshot_path} ---")
+        # List only the top level of the snapshot folder for brevity
+        for item in os.listdir(snapshot_path):
+            print("ITEM:", item)
+            
+    print("===== END DEBUG =====\n")
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """
+    Startup and Shutdown event handler.
+    Loads the TranscriptionEngine asynchronously when the application starts.
+    """
     global transcription_engine
-    
+    # NOTE: The model path used in the original code
+    model_repo = "aadityakshatriya/whisper-small-fine-tuned"
+
     print("\n========== APP STARTUP DEBUG ==========")
-    print("Attempting to load model from HF repo: aadityakshatriya/whisper-small-fine-tuned")
+    print(f"Attempting to load model from HF repo: {model_repo}")
+    debug_list_model_dir(model_repo)
     
     try:
+        # Configuration for custom CTranslate2 model loading via faster-whisper backend
+        # Using a fixed language 'hi' (Hindi) as specified in the original code
         transcription_engine = TranscriptionEngine(
-            model="aadityakshatriya/whisper-small-fine-tuned",
-            backend="faster-whisper",
-            device="cpu", # Use 'cuda' if running on a GPU machine
-            language="hi", # Specify Hindi source language
+            model=model_repo, 
+            backend="faster-whisper", 
+            lan="hi"
         )
         print("SUCCESS: TranscriptionEngine initialized.")
-        print("Model loaded. Ready.")
-    except Exception as e:
-        print(f"ERROR: Failed to initialize TranscriptionEngine: {e}")
         
+    except Exception as e:
+        print("\n***** ERROR DURING TranscriptionEngine INIT *****", file=sys.stderr)
+        print(f"Exception: {e}", file=sys.stderr)
+        print("Reprinting HF model directory for comparison:", file=sys.stderr)
+        debug_list_model_dir(model_repo)
+        # Re-raise the exception to prevent the app from starting with a broken engine
+        raise
+        
+    print("Model loaded. Ready.")
     print("=======================================\n")
     yield
+    
+    # --- Shutdown cleanup (optional, but good practice) ---
+    print("INFO: Application shutdown requested. Cleaning up...")
+    if transcription_engine:
+        # Assuming TranscriptionEngine has a cleanup method if needed
+        # transcription_engine.close() 
+        pass 
+    print("INFO: Cleanup complete.")
+
 
 app = FastAPI(lifespan=lifespan)
 
-# Load the HTML content once at startup
-try:
-    with open("index.html", "r") as f:
-        html_content = f.read()
-except FileNotFoundError:
-    html_content = "<h1>Error: index.html not found!</h1>"
+# --- STATIC FILE MOUNT ---
+# Assuming the root path is where this file is run from (e.g., /app/app/)
+# NOTE: Using the hardcoded absolute path you specified in the original code.
+app.mount("/static", StaticFiles(directory="/app/app/static"), name="static")
+
+# --- ROOT ROUTE ---
+@app.get("/")
+async def root():
+    # NOTE: Using the hardcoded absolute path you specified for FileResponse.
+    return FileResponse("/app/app/static/index.html")
 
 
-# --- Helper Function for Sending Results ---
 async def stream_results(ws: WebSocket, gen):
     """Handles sending transcription results to the frontend."""
     async for out in gen:
-        
+        # Check if the output object has a method to convert to a serializable dictionary
         if hasattr(out, 'to_dict') and callable(out.to_dict):
             out_dict = out.to_dict()
-            print(f"DEBUG: OUTGOING KEYS: {list(out_dict.keys())}")
+            # --- DEBUGGING CODE ---
+            partial_text = out_dict.get('buffer_transcription', '---')
+            print(f"DEBUG: STATUS: {out_dict.get('status')}, PARTIAL TEXT: {partial_text}")
+            # ----------------------
         else:
-            out_dict = {"error": "Invalid output object received from engine."}
-            
-        try:
-            await ws.send_json(out_dict)
+            # If not a custom object, assume it's already a dictionary or serializable
+            out_dict = out
                 
+        try:
+            # Send the resulting dictionary (JSON) to the client
+            await ws.send_json(out_dict)
+        
         except RuntimeError:
-            print("INFO: Stream results task stopped due to client disconnect.")
-            return
+            # Client disconnected while we were trying to send data
+            break # Exit the loop immediately
 
+    # If the generator completes naturally (should only happen on cleanup/error)
     try:
         await ws.send_json({"type": "ready_to_stop"})
     except RuntimeError:
         pass
 
 
-# --- WebSocket Endpoint ---
 @app.websocket("/asr")
-async def websocket_endpoint(websocket: WebSocket):
+async def asr_socket(ws: WebSocket):
     global transcription_engine
     
+    # 1. Initialization Check
     if transcription_engine is None:
-        print("ERROR: TranscriptionEngine not initialized.")
-        await websocket.close(code=1011)
+        print("ERROR: TranscriptionEngine not initialized.", file=sys.stderr)
+        await ws.close(code=1011, reason="Model not loaded on server startup.")
         return
-
+            
+    await ws.accept()
+    
+    # 2. Setup Audio Processing
+    # The AudioProcessor manages the queue for incoming audio and the result generation
+    audio_proc = AudioProcessor(transcription_engine=transcription_engine)
+    result_gen = await audio_proc.create_tasks()
+            
+    # 3. Start Result Streaming Task
+    # This task runs in the background to continuously send transcription results to the client
+    results_task = asyncio.create_task(stream_results(ws, result_gen))
+    
     try:
-        await websocket.accept()
-        print("INFO:     connection open")
-        
-        audio_processor = AudioProcessor(transcription_engine=transcription_engine) 
-        
-        results_generator = await audio_processor.create_tasks()
-        results_task = asyncio.create_task(stream_results(websocket, results_generator))
-        
-        # Main loop for receiving audio bytes
+        # 4. Main Audio Reception Loop
         while True:
-            try:
-                message = await websocket.receive_bytes()
-                await audio_processor.process_audio(message) 
-            except WebSocketDisconnect:
-                break 
+            # Continuously receive binary audio data from the client
+            data = await ws.receive_bytes()
+            # Pass the data to the audio processor's queue
+            await audio_proc.process_audio(data)
 
     except WebSocketDisconnect:
-        print("INFO:     connection closed")
+        # 5. Connection closed by the client
+        print("INFO: WebSocket disconnected.")
+        pass
+        
     except Exception as e:
-        print(f"ERROR: An error occurred in the WebSocket endpoint: {e}")
+        # 6. General WebSocket Error
+        print(f"ERROR: An error occurred in the WebSocket endpoint: {e}", file=sys.stderr)
+        
     finally:
-        # FIX: ONLY CANCEL THE TASK, DO NOT CALL audio_processor.close()
+        # 7. Cleanup
+        # Cancel the background result streaming task
         results_task.cancel()
-        print("INFO: Stream results task cancelled.")
+        # Clean up the AudioProcessor resources (queues, tasks)
+        await audio_proc.close()
+        print("INFO: Resources cleaned up.")
 
-
-# --- HTML Frontend ---
-@app.get("/")
-async def get():
-    """Serves the HTML frontend page."""
-    return HTMLResponse(content=html_content, status_code=200)
+# End of Code
