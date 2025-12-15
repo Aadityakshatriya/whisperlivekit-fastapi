@@ -176,10 +176,14 @@ async def asr_socket(ws: WebSocket):
         
     finally:
         # 7. Cleanup
-        # Cancel the background result streaming task
         results_task.cancel()
-        # Clean up the AudioProcessor resources (queues, tasks)
-        await audio_proc.close()
+        # Clean up the AudioProcessor resources (queues, tasks) if available
+        if hasattr(audio_proc, "close"):
+            maybe_close = audio_proc.close
+            if asyncio.iscoroutinefunction(maybe_close):
+                await maybe_close()
+            elif callable(maybe_close):
+                maybe_close()
         print("INFO: Resources cleaned up.")
 
 # End of Code
