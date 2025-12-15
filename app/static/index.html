@@ -105,15 +105,13 @@ document.getElementById("start").onclick = async () => {
                 return;
             }
 
-            // ---- FINAL SEGMENTS (cumulative → incremental handling) ----
+            // ---- FINAL SEGMENTS (treat as authoritative snapshot) ----
             if (Array.isArray(data.lines)) {
-                for (let i = lastFinalLineCount; i < data.lines.length; i++) {
-                    const seg = data.lines[i];
-                    if (seg.text) {
-                        fullTranscript += seg.text + " ";
-                    }
-                }
-                lastFinalLineCount = data.lines.length;
+                fullTranscript = data.lines
+                    .filter(seg => seg.text)
+                    .map(seg => seg.text.trim())
+                    .join(" ") + " ";
+                lastFinalLineCount = data.lines.length; // optional now, but keep it consistent
                 renderTranscript();
                 return;
             }
