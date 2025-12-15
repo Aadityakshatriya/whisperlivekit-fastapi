@@ -80,7 +80,10 @@ async def root():
 async def stream_results(ws: WebSocket, gen):
     """Handles sending transcription results to the frontend."""
     async for out in gen:
-        # --- UPDATED DEBUGGING CODE ---
+        
+        if hasattr(out, 'to_dict') and callable(out.to_dict):
+            out_dict = out.to_dict()
+            # --- UPDATED DEBUGGING CODE ---
             partial_text = out_dict.get('buffer_transcription', '---')
             
             print(f"DEBUG: STATUS: {out_dict.get('status')}")
