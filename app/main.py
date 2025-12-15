@@ -87,6 +87,7 @@ async def stream_results(ws: WebSocket, gen):
             out_dict = out.to_dict()
             print(f"DEBUG: OUTGOING KEYS: {list(out_dict.keys())}")
             print(f"DEBUG: OUTGOING TEXT: {out_dict.get('text', out_dict.get('partial', 'NOT_FOUND'))}")
+            print(f"DEBUG: RAW OUTGOING DICT: {out_dict}")
         else:
             out_dict = out
         # ----------------------------------------------------
