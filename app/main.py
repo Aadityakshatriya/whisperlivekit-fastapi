@@ -142,6 +142,19 @@ async def stream_results(ws: WebSocket, gen):
             else:
                 print(f"DEBUG: passthrough payload keys={list(payload.keys())}", file=sys.stderr)
 
+            if "lines" in payload:
+                payload["lines"] = [
+                    {
+                        **ln,
+                        "final": ln.get("final") or ln.get("is_final") or bool(ln.get("text", "").strip()),
+                    }
+                    for ln in payload["lines"]
+                    if ln.get("text", "").strip()
+                ]
+                print(f"DEBUG: normalized lines -> {payload['lines']}", file=sys.stderr)
+                if not payload["lines"]:
+                    continue
+
             await ws.send_json(payload)
         except Exception as e:
             print(f"ERROR: Failed to send JSON to client: {e} | payload={out_dict}", file=sys.stderr)
