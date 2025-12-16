@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>WhisperLiveKit UI</title>
+    <title>Welcome to Live Transcription (Fine-Tuned Whisper Small)!</title>
     <style>
         #log {
             white-space: pre-wrap;
@@ -40,7 +40,10 @@ let ws;
 let recorder;
 
 let fullTranscript = "";
-let lastFinalLineCount = 0;   // 🔑 IMPORTANT FIX
+let lastFinalLineCount = 0;
+
+// Turn this on only if you want to see RX payloads in the UI log
+const DEBUG_UI_LOG = false;
 
 function log(msg) {
     const box = document.getElementById("log");
@@ -93,8 +96,9 @@ document.getElementById("start").onclick = async () => {
         };
 
         ws.onmessage = (event) => {
-            log("RX: " + event.data);        // UI log
-            console.debug("RX payload:", event.data);  // console
+            if (DEBUG_UI_LOG) log("RX: " + event.data);
+            // keep console logging off by default too
+            if (DEBUG_UI_LOG) console.debug("RX payload:", event.data);
 
             let data;
             try {
@@ -111,7 +115,7 @@ document.getElementById("start").onclick = async () => {
                     .filter(seg => seg.text)
                     .map(seg => seg.text.trim())
                     .join(" ") + " ";
-                lastFinalLineCount = data.lines.length; // optional now, but keep it consistent
+                lastFinalLineCount = data.lines.length;
                 renderTranscript();
                 return;
             }
