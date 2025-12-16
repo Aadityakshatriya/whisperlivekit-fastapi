@@ -42,9 +42,6 @@ let recorder;
 let fullTranscript = "";
 let lastFinalLineCount = 0;
 
-// Turn this on only if you want to see RX payloads in the UI log
-const DEBUG_UI_LOG = false;
-
 function log(msg) {
     const box = document.getElementById("log");
     box.textContent += msg + "\n";
@@ -96,10 +93,6 @@ document.getElementById("start").onclick = async () => {
         };
 
         ws.onmessage = (event) => {
-            if (DEBUG_UI_LOG) log("RX: " + event.data);
-            // keep console logging off by default too
-            if (DEBUG_UI_LOG) console.debug("RX payload:", event.data);
-
             let data;
             try {
                 data = JSON.parse(event.data);
