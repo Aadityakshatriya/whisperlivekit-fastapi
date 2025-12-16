@@ -5,7 +5,7 @@ colorFrom: green
 colorTo: blue
 sdk: docker
 pinned: false
-short_description: Minimal ASR web app using a fine-tuned Whisper Small model (AP Hindi dialect).
+short_description: Minimal ASR using fine-tuned Whisper Small (AP Hindi).
 ---
 
 # WhisperLiveKit FastAPI (Minimal ASR)
